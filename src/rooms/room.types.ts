@@ -1,5 +1,5 @@
-import type { GameType } from '../games/catalog.js';
-import type { BoardState } from '../games/board/board.types.js';
+import type { GameType } from '../othello/game.types.js';
+import type { BoardState } from '../othello/board.types.js';
 
 export interface GameRoom {
   id: string;

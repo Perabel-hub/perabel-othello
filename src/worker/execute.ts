@@ -1,4 +1,4 @@
-import { OthelloEngine } from '../games/othello/othello.engine.js';
+import { OthelloEngine } from '../othello/othello.engine.js';
 
 import type { GameRequest } from '../messaging/game-transport.js';
 import type { GameRoom } from '../rooms/room.types.js';
