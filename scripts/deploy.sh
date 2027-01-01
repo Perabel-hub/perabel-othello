@@ -25,6 +25,10 @@ if [[ ! -f "$backend_dir/docker-compose.yaml" || ! -f "$backend_dir/.env" ]]; th
   exit 1
 fi
 
+# Built by GitHub Actions and loaded before this script runs. The VM never builds.
+image="perabel-othello:master-$commit"
+trap 'docker image rm "$image" >/dev/null 2>&1 || true' EXIT
+
 # Repository-level Actions concurrency cannot serialize different repositories.
 # backend's deployment workflow uses this same VM-side lock.
 exec 9>"$HOME/.perabel-deploy.lock"
@@ -34,15 +38,13 @@ compose() {
   docker compose --project-directory "$backend_dir" \
     --env-file "$backend_dir/.env" -f "$backend_dir/docker-compose.yaml" "$@"
 }
-if [[ ! -f "$backend_dir/scripts/compose-build.sh" ]]; then
-  echo "Update ~/backend first: the central build helper is missing." >&2
-  exit 1
-fi
-if ! compose config --services | grep -Fxq "$service"; then
+docker image inspect "$image" >/dev/null || { echo "Missing $image: rerun the deployment workflow." >&2; exit 1; }
+# grep must read to the end: with -q it stops early, and pipefail then reports the cut off Compose as a failure.
+if ! compose config --services | grep -Fx "$service" >/dev/null; then
   echo "Update ~/backend first: its Compose file must define $service." >&2
   exit 1
 fi
-if ! compose ps --status running --services nats | grep -Fxq nats; then
+if ! compose ps --status running --services nats | grep -Fx nats >/dev/null; then
   echo "Start the central NATS service from ~/backend before deploying games." >&2
   exit 1
 fi
@@ -68,8 +70,9 @@ if [[ ! -f "$project_dir/package-lock.json" ]]; then
 fi
 
 # Use the existing central Compose project, not a second standalone game stack.
-# A failed image build leaves the current container running.
-if ! bash "$backend_dir/scripts/compose-build.sh" up -d --build --no-deps --wait --wait-timeout 120 "$service"; then
+# A missing image fails above and leaves the current container running.
+docker tag "$image" perabel-othello:local
+if ! compose up -d --no-build --no-deps --wait --wait-timeout 120 "$service"; then
   echo "Worker health check failed: $service" >&2
   compose logs --tail 100 "$service" >&2 || true
   exit 1
